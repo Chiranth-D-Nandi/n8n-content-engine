@@ -24,7 +24,7 @@ from observability.tracing import setup_tracing
 
 def create_app(config_override: dict = None) -> Flask:
     """
-    Application Factory Pattern for Matiks Content Engine.
+    Application Factory Pattern for AI Content Engine.
     """
     project_root = Path(__file__).resolve().parent.parent
     dashboard_dir = project_root / "dashboard"

@@ -1,4 +1,4 @@
-# Matiks Content Engine - Python Dependencies
+# AI Content Engine - Python Dependencies
 
 # ── Web Framework & Production Server ──────────────────────
 flask>=3.0.0

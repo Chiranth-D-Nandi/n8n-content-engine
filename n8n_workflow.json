@@ -1,10 +1,10 @@
 {
-  "name": "Matiks Content Engine Webhook",
+  "name": "AI Content Engine Webhook",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "webhook/matiks-reel",
+        "path": "webhook/generate-reel",
         "responseMode": "responseNode",
         "options": {}
       },
@@ -13,7 +13,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1.1,
       "position": [240, 300],
-      "webhookId": "matiks-reel-trigger"
+      "webhookId": "generate-reel-trigger"
     },
     {
       "parameters": {
@@ -28,7 +28,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://localhost:5000/webhook/matiks-reel",
+        "url": "http://localhost:5000/webhook/generate-reel",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",

@@ -6,7 +6,7 @@ from app.schemas.job import JobStatus, PipelineStage
 
 def test_job_submission_validation(client):
     # Missing channel_id
-    res = client.post("/webhook/matiks-reel", json={})
+    res = client.post("/webhook/generate-reel", json={})
     assert res.status_code == 400
     assert "channel_id" in res.get_json()["error"]
 
@@ -27,7 +27,7 @@ def test_job_submission_and_lifecycle(client):
         }
         
         # 1. Submit Job
-        res = client.post("/webhook/matiks-reel", json=payload)
+        res = client.post("/webhook/generate-reel", json=payload)
         assert res.status_code == 202
         data = res.get_json()
         assert "job_id" in data
@@ -69,3 +69,32 @@ def test_job_submission_and_lifecycle(client):
         assert res.status_code == 200
         jobs_list = res.get_json()
         assert any(j["job_id"] == job_id for j in jobs_list)
+        assert job_data["created_at"].endswith("Z")
+
+
+def test_jobs_queued_gauge_never_negative_on_retries(job_repo):
+    from app.services.pipeline_service import PipelineService
+    from observability.metrics import JOBS_QUEUED_GAUGE, JOBS_RUNNING_GAUGE
+
+    JOBS_QUEUED_GAUGE.set(0)
+    JOBS_RUNNING_GAUGE.set(0)
+    job = job_repo.create_job("retry_gauge_job", "ai_tech", {"channel_id": "ai_tech"})
+
+    service = PipelineService(job_repo=job_repo)
+    fake_task = MagicMock()
+    fake_task.max_retries = 2
+    fake_task.request.retries = 0
+    fake_task.retry.side_effect = RuntimeError("CeleryRetryTriggered")
+
+    with patch.object(service.channel_repo, "get_channel", side_effect=RuntimeError("TransientError")):
+        with pytest.raises(RuntimeError, match="CeleryRetryTriggered"):
+            service.execute_job(job["job_id"], {"channel_id": "ai_tech"}, task_instance=fake_task)
+        assert JOBS_QUEUED_GAUGE._value.get() >= 0
+        assert JOBS_RUNNING_GAUGE._value.get() >= 0
+
+        # Simulate retry attempt executing cleanly without prior submit_job
+        fake_task.request.retries = 1
+        with pytest.raises(RuntimeError, match="CeleryRetryTriggered"):
+            service.execute_job(job["job_id"], {"channel_id": "ai_tech"}, task_instance=fake_task)
+        assert JOBS_QUEUED_GAUGE._value.get() >= 0
+        assert JOBS_RUNNING_GAUGE._value.get() >= 0

@@ -1,4 +1,5 @@
 import json
+import time
 import pytest
 
 
@@ -12,12 +13,17 @@ def test_health_endpoint(client):
 
 
 def test_health_ready_endpoint(client):
+    t0 = time.perf_counter()
     res = client.get("/health/ready")
+    elapsed = time.perf_counter() - t0
     assert res.status_code == 200
+    assert elapsed < 0.5
     data = res.get_json()
     assert "status" in data
     assert "database" in data
     assert "video_gateway" in data
+    assert data["video_gateway"]["is_mock"] is True
+    assert data["whisper_service"]["active"] is False
 
 
 def test_channels_crud(client):

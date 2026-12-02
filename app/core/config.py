@@ -11,14 +11,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 class Settings(BaseModel):
     # Application Info
-    APP_NAME: str = "Matiks Content Engine"
+    APP_NAME: str = "AI Content Engine"
     APP_ENV: str = Field(default_factory=lambda: os.getenv("APP_ENV", "development"))
     DEBUG: bool = Field(default_factory=lambda: os.getenv("DEBUG", "false").lower() == "true")
     API_PORT: int = Field(default_factory=lambda: int(os.getenv("PORT", os.getenv("API_PORT", "5000"))))
     API_HOST: str = Field(default_factory=lambda: os.getenv("API_HOST", "0.0.0.0"))
     
     # Security & CORS
-    SECRET_KEY: str = Field(default_factory=lambda: os.getenv("SECRET_KEY", "matiks-insecure-dev-secret-key-change-in-prod"))
+    SECRET_KEY: str = Field(default_factory=lambda: os.getenv("SECRET_KEY", "content-engine-insecure-dev-secret-key-change-in-prod"))
     CORS_ORIGINS: List[str] = Field(
         default_factory=lambda: [
             origin.strip()
@@ -30,7 +30,7 @@ class Settings(BaseModel):
     RATE_LIMIT_PER_MINUTE: int = Field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_MINUTE", "30")))
     
     # Database
-    DATABASE_PATH: str = Field(default_factory=lambda: os.getenv("DATABASE_PATH", str(BASE_DIR / "matiks.db")))
+    DATABASE_PATH: str = Field(default_factory=lambda: os.getenv("DATABASE_PATH", str(BASE_DIR / "content_engine.db")))
     
     # Redis & Celery
     REDIS_URL: str = Field(default_factory=lambda: os.getenv("REDIS_URL", "redis://localhost:6379/0"))

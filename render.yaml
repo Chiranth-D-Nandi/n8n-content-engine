@@ -1,6 +1,10 @@
+# Free-tier Render deployment configuration (512MB RAM).
+# Note: Runs with VIDEO_BACKEND=MOCK, CELERY_ALWAYS_EAGER=true (in-process background
+# threads without an external Redis broker), and LOW_MEMORY_MODE=true (heuristic
+# even-duration word timing instead of live Whisper/PyTorch inference).
 services:
   - type: web
-    name: matiks-content-engine
+    name: ai-content-engine
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn -w 1 --threads 4 --timeout 300 -b 0.0.0.0:$PORT api:app
@@ -16,4 +20,4 @@ services:
       - key: LOW_MEMORY_MODE
         value: "true"
       - key: DATABASE_PATH
-        value: /tmp/matiks.db
+        value: /tmp/content_engine.db

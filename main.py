@@ -35,7 +35,7 @@ def display_menu() -> tuple[dict, str]:
     genres = list_genres()
 
     print("\n" + "="*55)
-    print("  MATIKS AI REEL GENERATOR")
+    print("  AI REEL GENERATOR")
     print("  Select a genre to create content for")
     print("="*55)
     print()

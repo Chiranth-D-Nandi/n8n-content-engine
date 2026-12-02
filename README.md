@@ -1,4 +1,4 @@
-# Matiks Content Engine — Production-Grade Asynchronous ML System
+# AI Content Engine — Asynchronous Short-Form Video Pipeline
 
 [![Live Web UI](https://img.shields.io/badge/Live%20UI-Vercel-black.svg?logo=vercel)](https://n8n-content-engine.vercel.app/)
 [![API Gateway](https://img.shields.io/badge/API%20Gateway-Render-46E3B7.svg)](https://n8n-content-engine-xt5c.onrender.com/)
@@ -9,42 +9,48 @@
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Enabled-F5A800.svg)](https://opentelemetry.io/)
 [![Zero-Cost Infra](https://img.shields.io/badge/Cost-%E2%82%B90%20%2F%20%240-brightgreen.svg)](#zero-cost-hosting-architecture)
 
-> **Automated short-form video generation pipeline**: Transforms trending research signals into high-retention social media reels through LLM scriptwriting, asynchronous speech synthesis, isolated ML inference services (BentoML + Hugging Face ZeroGPU CogVideoX-2B), dynamic ASS subtitle animation, and FFmpeg composition — fully orchestrated via **Redis + Celery**, monitored with **Prometheus, Grafana & OpenTelemetry**, and triggered via **n8n** or an interactive WebGL dashboard.
+> **Automated short-form video generation pipeline**: Transforms trending research signals into social media reels through LLM scriptwriting, Edge TTS speech synthesis, pluggable video backends (`MOCK`, optional remote Hugging Face ZeroGPU, or local CUDA), ASS subtitle generation (BentoML Whisper or low-memory heuristic alignment), and FFmpeg composition — orchestrated via a **sequential multi-stage Celery pipeline**, monitored with **Prometheus & OpenTelemetry**, and triggered via **n8n** or an **HTML/JS dashboard with a Three.js background**.
 
 ---
 
-## 🌐 Live Production Deployment
+## 🌐 Deployment Topology & Free-Tier Configuration (`render.yaml`)
 
-The entire system is deployed live on online cloud infrastructure with authentic ML GPU inference enabled:
+> [!IMPORTANT]
+> **Free-Tier Deployment Transparency (`render.yaml`):**
+> The default free-tier Render configuration in [`render.yaml`](render.yaml) runs with:
+> - **`VIDEO_BACKEND=MOCK`** (simulated canvas/sample video generation; no live GPU inference by default)
+> - **`CELERY_ALWAYS_EAGER=true`** (executes tasks via background threads in-process without an external Redis broker)
+> - **`LOW_MEMORY_MODE=true`** (skips live Whisper/PyTorch and uses **heuristic even-duration word timing** from script text + audio duration to stay within Render's 512MB RAM limit)
+>
+> Optional remote GPU generation (`VIDEO_BACKEND=REAL_REMOTE` via Hugging Face ZeroGPU spaces) or full Docker Compose execution (Redis + Celery worker + BentoML Whisper) can be enabled via environment variables, subject to external free-tier quotas (with `MOCK` fallback when `ALLOW_VIDEO_FALLBACK=true`).
 
-| Service | Endpoint / URL | Status | Description |
-| :--- | :--- | :--- | :--- |
-| **Interactive Web UI (Instant Edge CDN)** | **[https://n8n-content-engine.vercel.app/](https://n8n-content-engine.vercel.app/)** | `LIVE` | Interactive Three.js WebGL dashboard on Vercel Edge Network (no cold start) |
-| **Production API Gateway (Render)** | **[https://n8n-content-engine-xt5c.onrender.com/health](https://n8n-content-engine-xt5c.onrender.com/health)** | `HTTP 200` | Automated health probe (`video_backend: REAL_REMOTE`) |
-| **Readiness Probe** | **[https://n8n-content-engine-xt5c.onrender.com/health/ready](https://n8n-content-engine-xt5c.onrender.com/health/ready)** | `HTTP 200` | Subsystem check across DB, task queue, and video gateway |
-| **Prometheus Metrics** | **[https://n8n-content-engine-xt5c.onrender.com/metrics](https://n8n-content-engine-xt5c.onrender.com/metrics)** | `ACTIVE` | Scrapes HTTP durations, in-flight requests, and queue length |
-| **Remote GPU Orchestrator** | Multi-Tier ZeroGPU Failover | `OPERATIONAL` | Descending-reservation packing across LTX-2.3, Wan2.2 & CogVideoX-2B |
+| Service | Endpoint / URL | Description |
+| :--- | :--- | :--- |
+| **HTML/JS Dashboard** | **[https://n8n-content-engine.vercel.app/](https://n8n-content-engine.vercel.app/)** | Static HTML/JS dashboard with a Three.js background on Vercel |
+| **API Gateway (Render)** | **[https://n8n-content-engine-xt5c.onrender.com/health](https://n8n-content-engine-xt5c.onrender.com/health)** | Health check returning active `video_backend` and job counts |
+| **Readiness Probe** | **[https://n8n-content-engine-xt5c.onrender.com/health/ready](https://n8n-content-engine-xt5c.onrender.com/health/ready)** | Fast DB & active backend check (skips dead optional Whisper in `LOW_MEMORY_MODE` / `MOCK`) |
+| **Prometheus Metrics** | **[https://n8n-content-engine-xt5c.onrender.com/metrics](https://n8n-content-engine-xt5c.onrender.com/metrics)** | Exposes HTTP, job, stage, and ML inference Prometheus metrics |
 
 ---
 
-## 🖥️ Live Dashboard Showcase
+## 🖥️ Dashboard UI
 
-The web client is a standalone, high-performance WebGL dashboard styled with custom Three.js GridScan shaders, real-time connection status monitoring, dynamic channel management, and an inline video preview player.
+The web client (`dashboard/index.html`) is a standalone HTML/JS dashboard with a Three.js background shader, connection status polling, channel/style CRUD controls, job monitor, and an inline HTML5 video preview modal.
 
 | 1. Generate Reel & Subtitle Customizer | 2. Dynamic Channel Manager |
 | :---: | :---: |
 | [![Generate Reel](assets/screenshots/ui_generate_reel.png)](assets/screenshots/ui_generate_reel.png) | [![Channel Manager](assets/screenshots/ui_channels.png)](assets/screenshots/ui_channels.png) |
-| *Real-time Three.js 3D GridScan tunnel, subtitle customization (fonts, size, colors, position), and `REAL_REMOTE` GPU backend badge.* | *11 pre-configured channel niches with custom persona rules, voice models, and quick-generate controls.* |
+| *HTML/JS dashboard with Three.js background, subtitle customization, and backend status badge.* | *Pre-configured channel niches with custom persona rules, voice models, and quick-generate controls.* |
 
-| 3. Asynchronous Job Monitor (Completed 5.29MB AI Reel) | 4. Webhook & Observability Settings |
+| 3. Asynchronous Job Monitor | 4. Webhook & Observability Settings |
 | :---: | :---: |
 | [![Job Monitor](assets/screenshots/ui_job_monitor.png)](assets/screenshots/ui_job_monitor.png) | [![Settings & Observability](assets/screenshots/ui_settings.png)](assets/screenshots/ui_settings.png) |
-| *Real-time stage tracking (Research → Script → TTS → Video → Subtitles → Composition). Shows verified `REAL_REMOTE` output.* | *Live n8n webhook routing, dynamic API base, connection diagnostics, and links to Prometheus/Grafana.* |
+| *Stage tracking (Research → Script → TTS → Video → Subtitles → Composition).* | *Webhook routing (`/webhook/generate-reel`), dynamic API base, and connection diagnostics.* |
 
 | 5. Inline Video Preview Player |
 | :---: |
 | [![Video Preview Player](assets/screenshots/ui_video_preview.png)](assets/screenshots/ui_video_preview.png) |
-| *Embedded HTML5 video player streaming the synthesized 5.29MB MP4 directly from Render cloud storage.* |
+| *Embedded HTML5 video player streaming generated MP4 outputs from the API `/outputs/` endpoint.* |
 
 ---
 
@@ -112,7 +118,7 @@ flowchart TD
 | **Observability** | Unstructured `print()` statements | **Prometheus** metrics, **Grafana** dashboard, **OpenTelemetry** W3C distributed tracing |
 | **Resilience & Safety** | Silent crashes, unbounded concurrency | Sliding-window **rate limiting** (30 req/min), timeouts, classified task retries |
 | **Dashboard UI** | Manual polling, no stage visibility | Real-time stage progress (`research` $\rightarrow$ `composition`), backend status pill, embedded video player |
-| **Throughput & Memory** | High memory spikes, Render OOM kill | **32.40 req/s**, chunked disk streaming (<45MB RSS) running safely inside Render's 512MB RAM |
+| **Throughput & Memory** | High memory spikes, Render OOM kill | **154.77 req/s** in local `MOCK`-mode benchmark, disk streaming running inside Render's 512MB RAM |
 
 ---
 
@@ -203,35 +209,35 @@ Jaeger UI (:16686)       ──traces──> OpenTelemetry Tracer
 ```
 
 ### Provisioned Dashboards & Metrics
-- `matiks_api_requests_total`: Counter by endpoint, method, and HTTP status code.
-- `matiks_job_duration_seconds`: Histogram measuring end-to-end pipeline execution time partitioned by channel and backend.
-- `matiks_stage_duration_seconds`: Granular execution durations for `research`, `script`, `audio`, `video`, `subtitles`, and `composition`.
-- `matiks_video_generation_seconds`: Isolated ML inference latency tracking.
-- `matiks_jobs_queued_gauge` & `matiks_jobs_running_gauge`: Real-time queue concurrency tracking.
+- `http_requests_total`: Counter by method, endpoint, and HTTP status code.
+- `job_duration_seconds`: Histogram measuring end-to-end pipeline execution time partitioned by channel and backend.
+- `stage_duration_seconds`: Granular execution durations for `research_and_script`, `audio_generation`, `video_generation`, `subtitles_generation`, and `composition`.
+- `ml_inference_latency_seconds`: Isolated ML/mock inference latency tracking by model and backend.
+- `jobs_queued` & `jobs_running`: Real-time queue concurrency tracking (clamped at `>= 0`).
 
 ---
 
-## Load & Concurrency Performance Benchmarks
+## Load & Concurrency Performance Benchmarks (Local `MOCK`-Mode)
 
-A 10-user concurrent load test was executed against the API Gateway using `tests/locust/run_benchmark.py`:
+A 10-user concurrent load test was executed locally against the API Gateway using `python tests/locust/run_benchmark.py` with **`VIDEO_BACKEND=MOCK`**, **`LOW_MEMORY_MODE=true`**, and mocked Celery dispatch (`generate_reel_pipeline_task.delay`):
 
 ```
 ================================================================================
-BENCHMARK RESULTS: 537 requests in 16.57s (32.40 req/s)
-Error Rate: 7/537 (1.30% — all 7 were HTTP 429 RateLimitExceeded protections)
+BENCHMARK RESULTS (LOCAL MOCK-MODE): 2335 requests in 15.09s (154.77 req/s)
+Error Rate: 120/2335 (5.14% — mostly HTTP 429 RateLimitExceeded on POST /webhook/generate-reel above 30 req/min)
 ================================================================================
-Endpoint                 | Requests | p50 Latency | p95 Latency | p99 Latency | RPS
---------------------------------------------------------------------------------
-/metrics                 | 85       |   3.19 ms   |   4.69 ms   |   5.71 ms   | 5.13
-/health                  | 67       |  15.80 ms   |  64.50 ms   |  71.21 ms   | 4.04
-/genres                  | 29       |  15.93 ms   |  87.41 ms   | 123.16 ms   | 1.75
-/jobs                    | 186      |  16.22 ms   |  69.07 ms   | 115.74 ms   | 11.22
-/caption-styles          | 37       |  22.56 ms   |  74.14 ms   |  85.65 ms   | 2.23
-/channels                | 35       |  22.91 ms   |  83.49 ms   | 106.71 ms   | 2.11
-/webhook/matiks-reel     | 37       |  50.97 ms   |  93.11 ms   | 115.22 ms   | 2.23
-/health/ready            | 61       | 2093.96 ms  | 2139.28 ms  | 2165.03 ms  | 3.68
+Endpoint                 | Requests | p50 Latency | p95 Latency | p99 Latency | RPS   | Failures
+------------------------------------------------------------------------------------------------
+/health                  | 304      |  30.47 ms   |  61.60 ms   |  79.41 ms   | 20.15 | 0
+/health/ready            | 321      |  29.24 ms   |  66.55 ms   |  91.20 ms   | 21.28 | 1
+/channels                | 164      |  47.15 ms   | 116.63 ms   | 455.52 ms   | 10.87 | 0
+/genres                  | 156      |  31.32 ms   |  73.71 ms   | 139.69 ms   | 10.34 | 0
+/caption-styles          | 159      |  44.09 ms   |  79.73 ms   | 448.13 ms   | 10.54 | 1
+/webhook/generate-reel   | 147      |   2.21 ms   |  76.42 ms   |  93.60 ms   |  9.74 | 117
+/jobs                    | 782      |  32.01 ms   |  72.54 ms   | 108.20 ms   | 51.83 | 1
+/metrics                 | 302      |   3.83 ms   |   5.36 ms   |   6.38 ms   | 20.02 | 0
 ```
-*Full report generated at [`tests/locust/PERFORMANCE_REPORT.md`](tests/locust/PERFORMANCE_REPORT.md).*
+*Full report generated at [`tests/locust/PERFORMANCE_REPORT.md`](tests/locust/PERFORMANCE_REPORT.md) and [`tests/locust/benchmark_results_stats.csv`](tests/locust/benchmark_results_stats.csv).*
 
 ---
 
@@ -242,7 +248,7 @@ n8n-content-engine/
 ├── app/                              # Refactored Application Package
 │   ├── api/                          # Route Blueprints
 │   │   ├── health.py                 # Health & Readiness Probes (/health, /health/ready)
-│   │   ├── webhook.py                # n8n Webhook (/webhook/matiks-reel)
+│   │   ├── webhook.py                # n8n Webhook (/webhook/generate-reel)
 │   │   ├── jobs.py                   # Job Management & Status Polling (/jobs, /jobs/<id>)
 │   │   ├── channels.py               # Channel CRUD API (/channels)
 │   │   ├── styles.py                 # Subtitle Style Presets (/caption-styles)
@@ -264,7 +270,7 @@ n8n-content-engine/
 │   │   └── style.py                  # SubtitleStyleModel
 │   └── services/                     # Business Logic Services
 │       ├── job_service.py            # Job Submission, Trace Injection & Task Dispatch
-│       ├── pipeline_service.py       # Multi-Stage DAG Orchestrator with Metrics
+│       ├── pipeline_service.py       # Sequential Multi-Stage Celery Pipeline Orchestrator
 │       └── channel_service.py        # Channel Query & Persistence Logic
 │
 ├── services/                         # Containerized ML Microservices
@@ -304,7 +310,7 @@ n8n-content-engine/
 ├── docker-compose.yml                # Full Orchestration (API, Worker, Redis, Metrics, Grafana, Jaeger)
 │
 ├── dashboard/                        # Web Dashboard
-│   └── index.html                    # Three.js GridScan Shaders, Stage Monitor, Video Player
+│   └── index.html                    # HTML/JS Dashboard with Three.js Background, Stage Monitor, Video Player
 ├── n8n_workflow.json                 # Exportable n8n Webhook Integration Workflow
 ├── tests/                            # Automated Pytest Suite & Benchmarks
 │   ├── conftest.py                   # Pytest Fixtures with Temporary SQLite DB
@@ -362,7 +368,7 @@ docker-compose up --build -d
 
 | Service | Port | Description |
 | :--- | :--- | :--- |
-| **Content Engine Dashboard** | `http://localhost:5000` | WebGL Dashboard UI & API Gateway |
+| **Content Engine Dashboard** | `http://localhost:5000` | HTML/JS Dashboard UI & API Gateway |
 | **Grafana Monitoring** | `http://localhost:3001` | Pre-configured metrics dashboard (admin/admin) |
 | **Prometheus Metrics** | `http://localhost:9090` | Time-series metrics engine |
 | **Jaeger Distributed Tracing**| `http://localhost:16686`| Distributed trace visualizer |
@@ -406,6 +412,6 @@ python tests/locust/run_benchmark.py
 
 - **ML Systems & Serving:** Engineered a decoupled ML inference gateway isolating **CogVideoX-2B** and **faster-whisper** using **BentoML** microservices and **Hugging Face ZeroGPU** (48GB VRAM), achieving ₹0 infrastructure expenditure.
 - **Asynchronous Architecture:** Refactored a synchronous prototype into an asynchronous **Redis + Celery** pipeline with stage-level state tracking, exponential backoff, and idempotent job management.
-- **High-Throughput API Gateway:** Designed a production Flask gateway utilizing Pydantic schemas, sliding-window rate limiting (30 req/min), and SQLite WAL concurrency, benchmarked at **32.40 RPS** with sub-20ms p50 latencies across 10 concurrent threads.
+- **High-Throughput API Gateway:** Designed a Flask gateway utilizing Pydantic schemas, sliding-window rate limiting (30 req/min), and SQLite WAL concurrency, benchmarked at **154.77 RPS** in a local `MOCK`-mode test across 10 concurrent threads.
 - **End-to-End Observability:** Integrated **Prometheus** metrics, **Grafana** provisioned dashboards, and **OpenTelemetry** distributed tracing with W3C trace propagation across asynchronous task boundaries.
 - **DevOps & Containerization:** Authored production multi-stage Dockerfiles, Docker Compose orchestrations, and GitHub Actions CI pipelines verifying test suites and Docker syntax.

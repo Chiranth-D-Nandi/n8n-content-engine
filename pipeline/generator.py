@@ -1,5 +1,5 @@
 import json
-from database.db import MatiksDatabase
+from database.db import ContentEngineDatabase
 from pipeline.llm import GeminiClient
 from pipeline.reel_styles import get_style
 from research.aggregator import TrendAggregator
@@ -19,7 +19,7 @@ class ContentGenerator:
     def __init__(
         self,
         llm: GeminiClient,
-        db: MatiksDatabase,
+        db: ContentEngineDatabase,
         aggregator: TrendAggregator
     ):
         self.llm = llm

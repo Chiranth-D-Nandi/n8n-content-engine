@@ -41,7 +41,7 @@ class ContentEngineUser(HttpUser):
             "subtitle_style": None
         }
         
-        with self.client.post("/webhook/matiks-reel", json=payload, catch_response=True, name="/webhook/matiks-reel") as resp:
+        with self.client.post("/webhook/generate-reel", json=payload, catch_response=True, name="/webhook/generate-reel") as resp:
             if resp.status_code in [200, 202]:
                 data = resp.json()
                 job_id = data.get("job_id")

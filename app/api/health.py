@@ -40,7 +40,7 @@ def liveness():
 
 @health_bp.route("/health/ready", methods=["GET"])
 def readiness():
-    """Container readiness probe checking DB, Redis, and ML Gateway."""
+    """Container readiness probe checking DB and active ML dependencies (<=500ms)."""
     job_service = JobService()
     try:
         # Check SQLite
@@ -49,11 +49,38 @@ def readiness():
     except Exception:
         db_ok = False
 
-    video_gateway = VideoGenerationGateway()
-    video_status = video_gateway.get_status()
+    if settings.VIDEO_BACKEND == "MOCK":
+        video_status = {
+            "status": "mocked",
+            "backend": "MOCK",
+            "active": False,
+            "is_mock": True,
+            "message": "Mock video backend active (no GPU inference).",
+        }
+    else:
+        video_gateway = VideoGenerationGateway()
+        raw_status = video_gateway.get_status()
+        video_status = {
+            **raw_status,
+            "active": raw_status.get("status") in ("GPU_AVAILABLE", "available") and not raw_status.get("is_mock", False),
+        }
 
-    whisper_client = WhisperClient()
-    whisper_ok = whisper_client.is_service_healthy() or settings.WHISPER_LOCAL_FALLBACK
+    # Skip probing optional Whisper BentoML HTTP service in LOW_MEMORY_MODE or MOCK mode
+    if settings.LOW_MEMORY_MODE or settings.VIDEO_BACKEND == "MOCK":
+        whisper_status = {
+            "status": "skipped",
+            "active": False,
+            "mode": "heuristic_alignment" if settings.LOW_MEMORY_MODE else "mock",
+        }
+    else:
+        whisper_client = WhisperClient()
+        whisper_healthy = whisper_client.is_service_healthy(timeout=0.5)
+        if whisper_healthy:
+            whisper_status = {"status": "connected", "active": True, "mode": "bentoml"}
+        elif settings.WHISPER_LOCAL_FALLBACK:
+            whisper_status = {"status": "fallback", "active": False, "mode": "local_faster_whisper"}
+        else:
+            whisper_status = {"status": "unavailable", "active": False, "mode": "none"}
 
     is_ready = db_ok
     status_code = 200 if is_ready else 503
@@ -61,6 +88,8 @@ def readiness():
     return jsonify({
         "status": "ready" if is_ready else "not_ready",
         "database": "connected" if db_ok else "error",
+        "celery_mode": "eager" if settings.CELERY_ALWAYS_EAGER else "broker",
+        "low_memory_mode": settings.LOW_MEMORY_MODE,
         "video_gateway": video_status,
-        "whisper_service": "connected" if whisper_ok else "unavailable",
+        "whisper_service": whisper_status,
     }), status_code

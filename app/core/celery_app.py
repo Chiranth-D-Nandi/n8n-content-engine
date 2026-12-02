@@ -6,7 +6,7 @@ from app.core.logging import logger
 
 # Initialize Celery app
 celery_app = Celery(
-    "matiks_content_engine",
+    "content_engine",
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
 )

@@ -10,9 +10,9 @@ venv/
 !.env.example
 .git/
 .gitignore
-matiks.db
-matiks.db-shm
-matiks.db-wal
+content_engine.db
+content_engine.db-shm
+content_engine.db-wal
 temp/
 outputs/*.mp4
 !outputs/*/.gitkeep

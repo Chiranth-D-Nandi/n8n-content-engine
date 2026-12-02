@@ -162,7 +162,7 @@
   "time": { "from": "now-30m", "to": "now" },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Matiks Content Engine - MLOps Dashboard",
-  "uid": "matiks-content-engine-mlops",
+  "title": "AI Content Engine - MLOps Dashboard",
+  "uid": "content-engine-mlops",
   "version": 1
 }

@@ -23,9 +23,9 @@ class WhisperClient:
         self.service_url = (service_url or settings.WHISPER_SERVICE_URL).rstrip("/")
         self._local_model = None
 
-    def is_service_healthy(self) -> bool:
+    def is_service_healthy(self, timeout: float = 0.5) -> bool:
         try:
-            res = requests.get(f"{self.service_url}/health", timeout=2.0)
+            res = requests.get(f"{self.service_url}/health", timeout=timeout)
             return res.status_code == 200
         except Exception:
             return False
@@ -40,8 +40,8 @@ class WhisperClient:
 
         start_time = time.time()
         
-        # Check remote BentoML service first
-        if self.is_service_healthy():
+        # Check remote BentoML service when not in LOW_MEMORY_MODE
+        if not getattr(settings, "LOW_MEMORY_MODE", True) and self.is_service_healthy():
             ML_INFERENCE_REQUESTS.labels(model="whisper", backend="bentoml").inc()
             try:
                 with open(audio_path, "rb") as f:
@@ -61,12 +61,12 @@ class WhisperClient:
                     logger.info(f"Whisper BentoML transcribed {len(words)} words in {latency:.2f}s")
                     return words
             except Exception as e:
-                logger.warning(f"Whisper BentoML failed ({e}), falling back...")
+                logger.warning(f"[HEURISTIC_FALLBACK] Whisper BentoML failed ({e}), falling back...")
 
-        # In low-memory environments (e.g. Render 512MB free tier), generate aligned timestamps
-        # directly from the script text and audio duration to avoid OOM killing the process
+        # In low-memory environments (e.g. Render 512MB free tier), generate heuristic even-duration
+        # word timings from the script text and audio duration instead of running live Whisper
         if getattr(settings, "LOW_MEMORY_MODE", True) or os.getenv("RENDER"):
-            logger.info("Using low-memory timestamp alignment (zero PyTorch RAM overhead)...")
+            logger.info("[HEURISTIC_FALLBACK] LOW_MEMORY_MODE active: using heuristic even-duration word timing instead of live Whisper inference.")
             duration = self._get_audio_duration(audio_path)
             words = self._synthesize_word_timestamps(text_hint or "Amazing content for your daily reel", duration)
             latency = time.time() - start_time

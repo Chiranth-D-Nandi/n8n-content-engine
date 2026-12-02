@@ -35,7 +35,7 @@ class StructuredJsonFormatter(logging.Formatter):
 
 
 def configure_logging(level=logging.INFO):
-    logger = logging.getLogger("matiks")
+    logger = logging.getLogger("content_engine")
     logger.setLevel(level)
     
     if not logger.handlers:

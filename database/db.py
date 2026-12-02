@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 
-class MatiksDatabase:
+class ContentEngineDatabase:
     """
     Central database for everything.
     
@@ -14,7 +14,7 @@ class MatiksDatabase:
     - reel_scripts: complete scripts ready for production
     """
 
-    def __init__(self, db_path: str = "matiks.db"):
+    def __init__(self, db_path: str = "content_engine.db"):
         self.db_path = db_path
         self._setup()
 
@@ -67,7 +67,7 @@ class MatiksDatabase:
             );
         """)
         conn.close()
-        print("[Database] Tables ready at matiks.db")
+        print(f"[Database] Tables ready at {self.db_path}")
 
     def store_trend_signal(
         self,

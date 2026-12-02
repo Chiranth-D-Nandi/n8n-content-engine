@@ -37,10 +37,10 @@ class RemoteGpuVideoBackend(VideoBackend):
             pexels_api_key=os.getenv("PEXELS_API_KEY"),
         )
 
-    def health_check(self) -> Dict[str, Any]:
-        # Fast pre-flight check across top ZeroGPU endpoints
-        primary_spaces = ["Lightricks/LTX-2-3", "Upsampler/wan-2-2-14b-text-to-video", "Upsampler/ltx-video"]
-        is_alive = any(is_space_awake(sp) for sp in primary_spaces)
+    def health_check(self, timeout: float = 0.4) -> Dict[str, Any]:
+        # Fast pre-flight check on primary ZeroGPU endpoint with short timeout (<=500ms)
+        primary_spaces = ["Lightricks/LTX-2-3"]
+        is_alive = any(is_space_awake(sp, timeout=timeout) for sp in primary_spaces)
 
         ML_BACKEND_AVAILABILITY.labels(backend="REAL_REMOTE").set(1 if is_alive else 0)
         GPU_QUOTA_REMAINING.labels(provider="huggingface_zerogpu").set(100 if is_alive else 0)

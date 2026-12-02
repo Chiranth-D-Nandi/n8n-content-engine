@@ -1,13 +1,18 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from app.repositories.base import BaseRepository
 from app.schemas.job import JobStatus, PipelineStage, JobResponse, ReelOutput, StageDetail
 
 
+def _utc_now_iso() -> str:
+    """Return an explicit UTC ISO-8601 timestamp ending in 'Z'."""
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 class JobRepository(BaseRepository):
     def create_job(self, job_id: str, channel_id: str, payload: dict) -> Dict[str, Any]:
-        created_at = datetime.utcnow().isoformat()
+        created_at = _utc_now_iso()
         with self.transaction() as conn:
             conn.execute(
                 """
@@ -55,15 +60,17 @@ class JobRepository(BaseRepository):
 
     def clean_orphaned_jobs(self, timeout_seconds: int = 180):
         """Mark jobs stuck in running for longer than timeout_seconds as failed."""
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
+        now_iso = _utc_now_iso()
         with self.transaction() as conn:
             cursor = conn.execute("SELECT job_id, started_at, created_at FROM jobs WHERE status = 'running'")
             for row in cursor.fetchall():
                 ts_str = row["started_at"] or row["created_at"]
                 if ts_str:
                     try:
-                        clean_ts = ts_str.replace("Z", "+00:00").split("+")[0]
-                        ts = datetime.fromisoformat(clean_ts)
+                        ts = datetime.fromisoformat(ts_str.strip().replace("Z", "+00:00"))
+                        if ts.tzinfo is None:
+                            ts = ts.replace(tzinfo=timezone.utc)
                         elapsed = (now - ts).total_seconds()
                         if elapsed > timeout_seconds:
                             conn.execute(
@@ -73,7 +80,7 @@ class JobRepository(BaseRepository):
                                 error_type = 'TimeoutError', completed_at = ?
                                 WHERE job_id = ?
                                 """,
-                                (now.isoformat(), row["job_id"]),
+                                (now_iso, row["job_id"]),
                             )
                     except Exception:
                         pass
@@ -134,9 +141,9 @@ class JobRepository(BaseRepository):
                 
             if status == JobStatus.RUNNING:
                 updates.append("started_at = COALESCE(started_at, ?)")
-                params.append(datetime.utcnow().isoformat())
+                params.append(_utc_now_iso())
             elif status in [JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED]:
-                completed_at = datetime.utcnow().isoformat()
+                completed_at = _utc_now_iso()
                 updates.append("completed_at = ?")
                 params.append(completed_at)
                 
@@ -152,7 +159,7 @@ class JobRepository(BaseRepository):
         duration_seconds: float = 0.0,
         error: Optional[str] = None,
     ):
-        now = datetime.utcnow().isoformat()
+        now = _utc_now_iso()
         with self.transaction() as conn:
             conn.execute(
                 """
@@ -202,7 +209,7 @@ class JobRepository(BaseRepository):
     ):
         status = JobStatus.COMPLETED if outputs else JobStatus.FAILED
         stage = PipelineStage.COMPLETED if outputs else PipelineStage.FAILED
-        now = datetime.utcnow().isoformat()
+        now = _utc_now_iso()
         
         with self.transaction() as conn:
             conn.execute(

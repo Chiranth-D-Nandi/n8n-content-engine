@@ -67,7 +67,7 @@ jobs:
           context: .
           file: docker/Dockerfile.api
           push: false
-          tags: matiks-api:ci-test
+          tags: content-engine-api:ci-test
 
       - name: Validate Video Gateway Dockerfile
         uses: docker/build-push-action@v5
@@ -75,4 +75,4 @@ jobs:
           context: .
           file: docker/Dockerfile.video_gateway
           push: false
-          tags: matiks-video-gateway:ci-test
+          tags: content-engine-video-gateway:ci-test

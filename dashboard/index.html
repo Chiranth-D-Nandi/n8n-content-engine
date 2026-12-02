@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Matiks Content Engine</title>
+<title>AI Content Engine</title>
 <style>
   /* ── Reset & Base ── */
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -473,7 +473,7 @@
           <div class="card-title">n8n Webhook</div>
           <div class="form-group">
             <label>Webhook URL</label>
-            <input type="text" id="webhook-url" value="https://n8n-content-engine-xt5c.onrender.com/webhook/matiks-reel">
+            <input type="text" id="webhook-url" value="https://n8n-content-engine-xt5c.onrender.com/webhook/generate-reel">
             <div class="hint">Your n8n webhook endpoint (typically port 5678) or direct API endpoint</div>
           </div>
           <div class="form-group">
@@ -494,7 +494,7 @@
             <br>
             <strong style="color: var(--green);">If Flask is offline:</strong>
             <ul style="margin-left: 16px; margin-top: 8px;">
-              <li>Run: <code>python api.py</code> in your matiks folder</li>
+              <li>Run: <code>python api.py</code> in your project folder</li>
               <li>Check: <code>curl http://localhost:5000/health</code></li>
             </ul>
             <br>
@@ -504,7 +504,7 @@
               <li>Does your webhook exist? Check n8n → Workflows → [Your workflow]</li>
               <li>Did you set method=POST on your Webhook node?</li>
               <li>CORS issue? Add to Webhook response headers: <code>Access-Control-Allow-Origin: *</code></li>
-              <li>Test directly: <code>curl -X POST http://localhost:5678/webhook/matiks-reel -H "Content-Type: application/json" -d "{\"test\":true}"</code></li>
+              <li>Test directly: <code>curl -X POST http://localhost:5678/webhook/generate-reel -H "Content-Type: application/json" -d "{\"test\":true}"</code></li>
             </ul>
           </div>
         </div>
@@ -520,7 +520,7 @@
           <div class="toggle-row">
             <div>
               <div class="toggle-label">Save to database</div>
-              <div class="toggle-sub">Store scripts and topics in matiks.db</div>
+              <div class="toggle-sub">Store scripts and topics in content_engine.db</div>
             </div>
             <label class="toggle"><input type="checkbox" checked><span class="toggle-slider"></span></label>
           </div>
@@ -708,8 +708,17 @@ function markApiConnected(videoBackend) {
 
 function parseUtcDate(str) {
   if (!str) return new Date();
-  const s = (str.endsWith('Z') || str.includes('+') || (str.length > 10 && str.lastIndexOf('-') > 10)) ? str : str + 'Z';
+  const normalized = String(str).trim().replace(' ', 'T');
+  const s = (normalized.endsWith('Z') || normalized.includes('+') || (normalized.length > 10 && normalized.lastIndexOf('-') > 10))
+    ? normalized
+    : normalized + 'Z';
   return new Date(s);
+}
+
+function formatLocalTime(str) {
+  if (!str) return '';
+  const d = parseUtcDate(str);
+  return isNaN(d.getTime()) ? String(str).substring(0, 19) : d.toLocaleString();
 }
 
 async function api(method, path, body) {
@@ -969,7 +978,7 @@ async function launchPipeline() {
   btn.textContent = '⏳ Launching...';
 
   const style = getSubtitleStyle();
-  const webhookUrl = document.getElementById('webhook-url')?.value || `${API_BASE}/webhook/matiks-reel`;
+  const webhookUrl = document.getElementById('webhook-url')?.value || `${API_BASE}/webhook/generate-reel`;
 
   const payload = {
     channel_id: channelId,
@@ -1165,7 +1174,7 @@ async function loadJobs() {
           ${escHtml(job.payload?.channel_id || 'unknown channel')}
           ${job.payload?.topic_override ? `→ "${escHtml(job.payload.topic_override)}"` : '→ AI topic'}
         </div>
-        <div class="job-time">${escHtml(job.created_at?.substring(0,19) || '')}${durationText}</div>
+        <div class="job-time">${escHtml(formatLocalTime(job.created_at))}${durationText}</div>
         ${progressBar}
         ${(job.outputs || []).length ? `
           <div style="margin-top:8px; font-size:13px; color:var(--green);">
@@ -1635,7 +1644,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (apiInput) apiInput.value = API_BASE;
     const webhookInput = document.getElementById('webhook-url');
     if (webhookInput && webhookInput.value.includes('localhost:5678')) {
-      webhookInput.value = `${API_BASE}/webhook/matiks-reel`;
+      webhookInput.value = `${API_BASE}/webhook/generate-reel`;
     }
   }
   initGridScan();

@@ -2,6 +2,7 @@ import os
 import time
 import json
 import asyncio
+import threading
 from pathlib import Path
 from typing import Dict, Any, List
 from datetime import datetime
@@ -13,7 +14,7 @@ from app.repositories.job_repository import JobRepository
 from app.repositories.channel_repository import ChannelRepository
 from services.whisper_service.client import WhisperClient
 from services.video_gateway.gateway import VideoGenerationGateway
-from database.db import MatiksDatabase
+from database.db import ContentEngineDatabase
 from research.aggregator import TrendAggregator
 from pipeline.llm import GeminiClient
 from pipeline.generator import ContentGenerator
@@ -29,6 +30,16 @@ from observability.metrics import (
     JOBS_QUEUED_GAUGE,
     JOB_RETRIES_TOTAL,
 )
+
+
+_gauge_lock = threading.Lock()
+
+
+def _safe_dec_gauge(gauge) -> None:
+    """Decrement a Prometheus Gauge without ever dropping below 0."""
+    with _gauge_lock:
+        current = gauge._value.get()
+        gauge.set(max(0.0, current - 1.0))
 
 
 class PipelineService:
@@ -49,7 +60,7 @@ class PipelineService:
         """
         start_time = time.time()
         channel_id = payload.get("channel_id")
-        JOBS_QUEUED_GAUGE.dec()
+        _safe_dec_gauge(JOBS_QUEUED_GAUGE)
         JOBS_RUNNING_GAUGE.inc()
         
         self.job_repo.update_job_status(
@@ -59,6 +70,10 @@ class PipelineService:
             progress=5,
             backend_used=settings.VIDEO_BACKEND
         )
+        if settings.VIDEO_BACKEND == "MOCK":
+            logger.info(f"[MOCK] Job {job_id} executing with VIDEO_BACKEND=MOCK (simulated video output, no GPU inference).")
+        if settings.LOW_MEMORY_MODE:
+            logger.info(f"[HEURISTIC_FALLBACK] Job {job_id} running with LOW_MEMORY_MODE=true (heuristic subtitle timing instead of live Whisper).")
         
         try:
             # 1. Resolve Channel
@@ -145,7 +160,17 @@ class PipelineService:
                 backend=video_meta.get("backend", settings.VIDEO_BACKEND)
             ).observe(total_duration)
 
-            logger.info(f"Job {job_id} successfully completed in {total_duration:.2f}s! Output: {final_path}")
+            actual_backend = video_meta.get("backend", settings.VIDEO_BACKEND)
+            mode_tags = []
+            if actual_backend == "MOCK":
+                mode_tags.append("[MOCK]")
+            if settings.LOW_MEMORY_MODE:
+                mode_tags.append("[HEURISTIC_FALLBACK]")
+            tag_prefix = f"{' '.join(mode_tags)} " if mode_tags else ""
+            logger.info(
+                f"{tag_prefix}Job {job_id} completed in {total_duration:.2f}s "
+                f"(video_backend={actual_backend})! Output: {final_path}"
+            )
             return self.job_repo.get_job(job_id)
 
         except Exception as e:
@@ -169,12 +194,13 @@ class PipelineService:
                 # Do not retry permanent validation errors
                 if not isinstance(e, (ValueError, FileNotFoundError)):
                     JOB_RETRIES_TOTAL.labels(stage="pipeline_retry").inc()
+                    JOBS_QUEUED_GAUGE.inc()
                     raise task_instance.retry(exc=e)
                     
             return self.job_repo.get_job(job_id)
 
         finally:
-            JOBS_RUNNING_GAUGE.dec()
+            _safe_dec_gauge(JOBS_RUNNING_GAUGE)
 
     def _stage_research_and_script(self, job_id: str, channel: dict, topic_override: str) -> tuple[str, dict]:
         stage_start = time.time()
@@ -189,7 +215,7 @@ class PipelineService:
                 }
                 config = {"apis": apis, "channels": [channel], "caption_styles": self.channel_repo.list_caption_styles()}
                 
-                db = MatiksDatabase(settings.DATABASE_PATH)
+                db = ContentEngineDatabase(settings.DATABASE_PATH)
                 aggregator = TrendAggregator(config, db)
                 llm = GeminiClient(api_key=settings.GEMINI_API_KEY or "dummy_key")
                 generator = ContentGenerator(llm, db, aggregator)
@@ -313,6 +339,9 @@ class PipelineService:
                 output_path = Path("temp") / f"{job_id}_video.mp4"
                 output_path.parent.mkdir(parents=True, exist_ok=True)
 
+                if self.video_gateway.backend_type == "MOCK":
+                    logger.info(f"[MOCK] Job {job_id} generating simulated video (VIDEO_BACKEND=MOCK, no GPU inference).")
+
                 result = self.video_gateway.generate_video(
                     prompt=video_prompt,
                     output_path=output_path,
@@ -328,8 +357,8 @@ class PipelineService:
             except Exception as e:
                 if settings.ALLOW_VIDEO_FALLBACK:
                     logger.warning(
-                        f"Video generation via {self.video_gateway.backend_type} failed ({e}). "
-                        f"Falling back to canvas generator..."
+                        f"[MOCK] Video generation via {self.video_gateway.backend_type} failed ({e}). "
+                        f"Falling back to simulated MockVideoBackend canvas..."
                     )
                     try:
                         from services.video_gateway.backends.mock_backend import MockVideoBackend
@@ -363,7 +392,9 @@ class PipelineService:
         with self.tracer.start_as_current_span("stage.subtitles_generation") as span:
             span.set_attribute("stage", "subtitles_generation")
             try:
-                # Transcribe via Whisper BentoML Microservice or aligned fallback
+                # Transcribe via Whisper BentoML Microservice or heuristic even-duration alignment
+                if settings.LOW_MEMORY_MODE:
+                    logger.info(f"[HEURISTIC_FALLBACK] Job {job_id} using heuristic subtitle alignment (LOW_MEMORY_MODE=true; live Whisper skipped).")
                 text_hint = None
                 if script:
                     text_hint = script.get("full_script") or f"{script.get('hook', '')}. {script.get('body', '')}. {script.get('cta', '')}."

@@ -7,7 +7,7 @@ from research.youtube import YouTubeScraper
 from research.trends import GoogleTrendsScraper
 from research.news import NewsScraper
 from research.query_builder import QueryBuilder
-from database.db import MatiksDatabase
+from database.db import ContentEngineDatabase
 
 
 class TrendAggregator:
@@ -23,7 +23,7 @@ class TrendAggregator:
     Three sources is sufficient for strong trend signals.
     """
 
-    def __init__(self, config: dict, db: MatiksDatabase):
+    def __init__(self, config: dict, db: ContentEngineDatabase):
         apis = config['apis']
 
         self.youtube = YouTubeScraper(apis['youtube_api_key'])

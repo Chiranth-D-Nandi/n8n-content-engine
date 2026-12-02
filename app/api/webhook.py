@@ -8,7 +8,7 @@ from app.core.security import check_rate_limit
 webhook_bp = Blueprint("webhook", __name__)
 
 
-@webhook_bp.route("/webhook/matiks-reel", methods=["POST"])
+@webhook_bp.route("/webhook/generate-reel", methods=["POST"])
 def webhook_generate():
     """
     Primary generation endpoint.

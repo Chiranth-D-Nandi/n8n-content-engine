@@ -13,7 +13,7 @@ from pipeline.editor import VideoEditor, EditJob
 from pipeline.generator import ContentGenerator
 from pipeline.llm import GeminiClient
 from research.aggregator import TrendAggregator
-from database.db import MatiksDatabase
+from database.db import ContentEngineDatabase
 from observability.metrics import (
     STAGE_DURATION_SECONDS,
     JOB_DURATION_SECONDS,
@@ -63,7 +63,7 @@ class FullPipeline:
         self.config = config
         apis = config.get("apis", {})
 
-        self.db = MatiksDatabase(settings.DATABASE_PATH)
+        self.db = ContentEngineDatabase(settings.DATABASE_PATH)
         self.aggregator = TrendAggregator(config, self.db)
         self.llm = GeminiClient(
             api_key=apis.get("gemini_api_key") or settings.GEMINI_API_KEY or "dummy_key"
