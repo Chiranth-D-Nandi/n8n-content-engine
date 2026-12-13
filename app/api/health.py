@@ -3,6 +3,7 @@ from app.services.job_service import JobService
 from app.core.config import settings
 from services.whisper_service.client import WhisperClient
 from services.video_gateway.gateway import VideoGenerationGateway
+from services.video_gateway.video_failover_router import _SHARED_QUOTA_AUTHED, _SHARED_QUOTA_ANON
 
 health_bp = Blueprint("health", __name__)
 
@@ -20,6 +21,14 @@ def health():
     except Exception:
         stats = {}
     
+    zerogpu_quota = None
+    if settings.VIDEO_BACKEND == "REAL_REMOTE":
+        zerogpu_quota = (
+            _SHARED_QUOTA_AUTHED.snapshot()
+            if settings.HF_TOKEN
+            else _SHARED_QUOTA_ANON.snapshot()
+        )
+
     return jsonify({
         "status": "ok",
         "app": settings.APP_NAME,
@@ -29,6 +38,7 @@ def health():
         "complete": stats.get("complete", 0),
         "queued": stats.get("queued", 0),
         "video_backend": settings.VIDEO_BACKEND,
+        "zerogpu_quota": zerogpu_quota,
     })
 
 

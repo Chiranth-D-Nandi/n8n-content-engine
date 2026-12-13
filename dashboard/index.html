@@ -282,6 +282,7 @@
       API <span id="api-status">connecting...</span>
       <div style="margin-top:6px;">Jobs: <span id="job-count">0</span></div>
       <div style="margin-top:6px; font-size:12px;">Backend: <span id="backend-status" class="tag" style="color:var(--accent); font-weight:600;">checking...</span></div>
+      <div id="quota-row" style="margin-top:6px; font-size:12px; display:none;">Quota: <span id="quota-status" class="tag" style="font-weight:600;">checking...</span></div>
     </div>
   </aside>
 
@@ -706,6 +707,31 @@ function markApiConnected(videoBackend) {
   }
 }
 
+function updateQuotaBadge(quota) {
+  const row = document.getElementById('quota-row');
+  const el = document.getElementById('quota-status');
+  if (!row || !el) return;
+  if (!quota) {
+    row.style.display = 'none';
+    return;
+  }
+  row.style.display = 'block';
+  const resetS = quota.reset_in_seconds || 0;
+  const resetStr = resetS > 0
+    ? ` (${Math.floor(resetS / 3600)}h ${Math.floor((resetS % 3600) / 60)}m)`
+    : '';
+  if (quota.status === 'EXHAUSTED') {
+    el.textContent = `0s left${resetStr}`;
+    el.style.color = 'var(--red)';
+  } else if (quota.status === 'PARTIAL') {
+    el.textContent = `${quota.remaining_seconds}s left${resetStr}`;
+    el.style.color = 'var(--yellow)';
+  } else {
+    el.textContent = 'AVAILABLE';
+    el.style.color = 'var(--green)';
+  }
+}
+
 function parseUtcDate(str) {
   if (!str) return new Date();
   const normalized = String(str).trim().replace(' ', 'T');
@@ -755,6 +781,7 @@ async function checkApi(manual = false) {
     if (!result) result = await api('GET', '/health');
     if (result && result.status === 'ok') {
       markApiConnected(result.video_backend || 'REAL_REMOTE');
+      updateQuotaBadge(result.zerogpu_quota);
       const jobCountEl = document.getElementById('job-count');
       if (jobCountEl) jobCountEl.textContent = result.jobs || 0;
       if (channels.length === 0) {

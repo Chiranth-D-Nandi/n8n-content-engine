@@ -48,6 +48,9 @@ class ZeroGPUQuotaState:
 
     def can_fit(self, est_reserved_s: int) -> bool:
         with self.lock:
+            if self.exhausted_until and time.time() >= self.exhausted_until:
+                self.remaining_seconds = None
+                self.exhausted_until = 0.0
             if time.time() < self.exhausted_until:
                 return False
             return self.remaining_seconds is None or est_reserved_s <= self.remaining_seconds
@@ -55,14 +58,39 @@ class ZeroGPUQuotaState:
     def record_partial(self, left_s: int, hms: tuple[int, int, int] | None) -> None:
         with self.lock:
             self.remaining_seconds = left_s
-            if left_s <= 0:
-                ttl = hms[0] * 3600 + hms[1] * 60 + hms[2] if hms and any(hms) else 3600
+            if hms and any(hms):
+                ttl = hms[0] * 3600 + hms[1] * 60 + hms[2]
                 self.exhausted_until = time.time() + ttl
+            elif left_s <= 0:
+                self.exhausted_until = time.time() + 3600
 
     def record_exhausted(self, cooldown_s: int = 3600) -> None:
         with self.lock:
             self.remaining_seconds = 0
             self.exhausted_until = time.time() + cooldown_s
+
+    def snapshot(self) -> dict[str, Any]:
+        with self.lock:
+            now = time.time()
+            if self.exhausted_until and now >= self.exhausted_until:
+                self.remaining_seconds = None
+                self.exhausted_until = 0.0
+            reset_in = max(0, int(self.exhausted_until - now)) if self.exhausted_until else 0
+            if self.remaining_seconds is None:
+                status = "AVAILABLE"
+            elif self.remaining_seconds <= 0:
+                status = "EXHAUSTED"
+            else:
+                status = "PARTIAL"
+            return {
+                "status": status,
+                "remaining_seconds": self.remaining_seconds,
+                "reset_in_seconds": reset_in,
+            }
+
+
+_SHARED_QUOTA_AUTHED = ZeroGPUQuotaState()
+_SHARED_QUOTA_ANON = ZeroGPUQuotaState()
 
 
 @dataclass
@@ -250,8 +278,8 @@ class VideoFailoverOrchestrator:
         self.pexels_key = pexels_api_key or os.getenv("PEXELS_API_KEY") or None
         self.global_deadline_s = global_deadline_s
         self.spaces = build_default_spaces()
-        self.quota_authed = ZeroGPUQuotaState()
-        self.quota_anon = ZeroGPUQuotaState()
+        self.quota_authed = _SHARED_QUOTA_AUTHED
+        self.quota_anon = _SHARED_QUOTA_ANON
 
     def generate(
         self, prompt: str, output_path: str | Path = "output.mp4", duration_s: float = 5.0, seed: int = 42
