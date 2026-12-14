@@ -41,6 +41,7 @@ class Settings(BaseModel):
     
     # External APIs
     GEMINI_API_KEY: Optional[str] = Field(default_factory=lambda: os.getenv("GEMINI_API_KEY"))
+    GROQ_API_KEY: Optional[str] = Field(default_factory=lambda: os.getenv("GROQ_API_KEY"))
     YOUTUBE_API_KEY: Optional[str] = Field(default_factory=lambda: os.getenv("YOUTUBE_API_KEY"))
     
     # ML Inference Services
